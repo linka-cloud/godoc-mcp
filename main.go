@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -301,7 +302,8 @@ func (s *GodocServer) handleListTools() ([]interface{}, error) {
 }
 
 // handleToolCall implements the tools/call endpoint
-func (s *GodocServer) handleToolCall(arguments map[string]interface{}) (*mcp.CallToolResult, error) {
+func (s *GodocServer) handleToolCall(_ context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	arguments := request.GetArguments()
 	log.Printf("handleToolCall called with arguments: %+v", arguments)
 
 	// Extract the path from arguments
@@ -326,14 +328,7 @@ func (s *GodocServer) handleToolCall(arguments map[string]interface{}) (*mcp.Cal
 			// Return a special response indicating available subdirectories
 			metadata := fmt.Sprintf("No Go files found in %s, but found Go packages in the following subdirectories:\n", path)
 			listing := strings.Join(subDirs, "\n")
-			return &mcp.CallToolResult{
-				Content: []interface{}{
-					map[string]interface{}{
-						"type": "text",
-						"text": metadata + listing,
-					},
-				},
-			}, nil
+			return &mcp.CallToolResult{Content: []mcp.Content{mcp.TextContent{Type: "text", Text: metadata + listing}}}, nil
 		}
 		return nil, err
 	}
@@ -413,12 +408,7 @@ func (s *GodocServer) handleToolCall(arguments map[string]interface{}) (*mcp.Cal
 
 	// Create the result with documentation and pagination info
 	result := &mcp.CallToolResult{
-		Content: []interface{}{
-			map[string]interface{}{
-				"type": "text",
-				"text": metadata + "\n\n" + pageContent,
-			},
-		},
+		Content: []mcp.Content{mcp.TextContent{Type: "text", Text: metadata + "\n\n" + pageContent}},
 	}
 
 	log.Printf("Returning page %d/%d (%d lines)", page, totalPages, end-start)
@@ -445,10 +435,12 @@ func main() {
 	godocServer.server = s
 
 	log.Printf("Adding get_doc tool...")
+	readOnly := true
 	tool := mcp.Tool{
 		Name:        "get_doc",
 		Description: toolDescription,
 		InputSchema: docInputSchema,
+		Annotations: mcp.ToolAnnotation{ReadOnlyHint: &readOnly},
 	}
 	s.AddTool(tool, godocServer.handleToolCall)
 
